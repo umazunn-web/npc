@@ -1,0 +1,252 @@
+// NPCMS MASTER database (census_master). Holds identities, geography, tenant registry,
+// audit metadata and AGGREGATES only. Never raw person-level census records.
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../generated/master"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("MASTER_DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+  LOCKED
+  PENDING
+}
+
+enum AssignmentStatus {
+  ACTIVE
+  ENDED
+}
+
+enum AreaStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum TenantStatus {
+  PLANNED
+  PROVISIONED
+  ACTIVE
+  MAINTENANCE
+  DISABLED
+}
+
+enum TenantSslMode {
+  STRICT
+  ACCEPT_INVALID_CERTS
+  DISABLED
+}
+
+enum DataStatus {
+  DRAFT
+  SUBMITTED
+  VERIFIED
+  PUBLISHED
+}
+
+model Role {
+  id          String           @id @default(uuid()) @db.Char(36)
+  code        String           @unique @db.VarChar(40)
+  name        String           @db.VarChar(80)
+  createdAt   DateTime         @default(now()) @db.DateTime(3)
+  permissions RolePermission[]
+  assignments UserAssignment[]
+}
+
+model Permission {
+  id          String           @id @default(uuid()) @db.Char(36)
+  code        String           @unique @db.VarChar(80)
+  description String?          @db.VarChar(255)
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  roleId       String     @db.Char(36)
+  permissionId String     @db.Char(36)
+  role         Role       @relation(fields: [roleId], references: [id])
+  permission   Permission @relation(fields: [permissionId], references: [id])
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model User {
+  id                 String           @id @default(uuid()) @db.Char(36)
+  staffId            String           @unique @db.VarChar(30)
+  email              String           @unique @db.VarChar(254)
+  fullName           String           @db.VarChar(160)
+  phone              String?          @db.VarChar(30)
+  passwordHash       String           @db.VarChar(100)
+  status             UserStatus       @default(PENDING)
+  mustChangePassword Boolean          @default(true)
+  mfaEnabled         Boolean          @default(false)
+  mfaSecretEnc       String?          @db.Text
+  failedLogins       Int              @default(0)
+  lockedUntil        DateTime?        @db.DateTime(3)
+  lastLoginAt        DateTime?        @db.DateTime(3)
+  tokenVersion       Int              @default(0)
+  passwordChangedAt  DateTime?        @db.DateTime(3)
+  createdById        String?          @db.Char(36)
+  createdAt          DateTime         @default(now()) @db.DateTime(3)
+  updatedAt          DateTime         @default(now()) @updatedAt @db.DateTime(3)
+  assignments        UserAssignment[] @relation("AssignedUser")
+  assignedByMe       UserAssignment[] @relation("AssignedBy")
+
+  @@index([status])
+}
+
+model State {
+  id          String             @id @default(uuid()) @db.Char(36)
+  code        String             @unique @db.VarChar(2)
+  name        String             @unique @db.VarChar(60)
+  slug        String             @unique @db.VarChar(40)
+  isFct       Boolean            @default(false)
+  createdAt   DateTime           @default(now()) @db.DateTime(3)
+  lgas        LGA[]
+  tenant      TenantRegistry?
+  assignments UserAssignment[]
+  statistics  AggregateStatistic[]
+}
+
+model LGA {
+  id          String           @id @default(uuid()) @db.Char(36)
+  stateId     String           @db.Char(36)
+  name        String           @db.VarChar(80)
+  code        String?          @db.VarChar(20)
+  createdAt   DateTime         @default(now()) @db.DateTime(3)
+  state       State            @relation(fields: [stateId], references: [id])
+  wards       Ward[]
+  assignments UserAssignment[]
+
+  @@unique([stateId, name])
+  @@index([stateId])
+}
+
+model Ward {
+  id          String            @id @default(uuid()) @db.Char(36)
+  lgaId       String            @db.Char(36)
+  name        String            @db.VarChar(80)
+  code        String?           @db.VarChar(20)
+  createdAt   DateTime          @default(now()) @db.DateTime(3)
+  lga         LGA               @relation(fields: [lgaId], references: [id])
+  areas       EnumerationArea[]
+  assignments UserAssignment[]
+
+  @@unique([lgaId, name])
+  @@index([lgaId])
+}
+
+model EnumerationArea {
+  id          String           @id @default(uuid()) @db.Char(36)
+  wardId      String           @db.Char(36)
+  code        String           @unique @db.VarChar(30)
+  name        String?          @db.VarChar(120)
+  status      AreaStatus       @default(ACTIVE)
+  createdAt   DateTime         @default(now()) @db.DateTime(3)
+  ward        Ward             @relation(fields: [wardId], references: [id])
+  assignments UserAssignment[]
+
+  @@index([wardId])
+}
+
+model UserAssignment {
+  id                String           @id @default(uuid()) @db.Char(36)
+  userId            String           @db.Char(36)
+  roleId            String           @db.Char(36)
+  stateId           String?          @db.Char(36)
+  lgaId             String?          @db.Char(36)
+  wardId            String?          @db.Char(36)
+  enumerationAreaId String?          @db.Char(36)
+  status            AssignmentStatus @default(ACTIVE)
+  startsAt          DateTime         @default(now()) @db.DateTime(3)
+  endsAt            DateTime?        @db.DateTime(3)
+  assignedById      String?          @db.Char(36)
+  createdAt         DateTime         @default(now()) @db.DateTime(3)
+  user              User             @relation("AssignedUser", fields: [userId], references: [id])
+  assignedBy        User?            @relation("AssignedBy", fields: [assignedById], references: [id])
+  role              Role             @relation(fields: [roleId], references: [id])
+  state             State?           @relation(fields: [stateId], references: [id])
+  lga               LGA?             @relation(fields: [lgaId], references: [id])
+  ward              Ward?            @relation(fields: [wardId], references: [id])
+  area              EnumerationArea? @relation(fields: [enumerationAreaId], references: [id])
+
+  @@index([userId, status])
+  @@index([stateId])
+  @@index([lgaId])
+  @@index([wardId])
+  @@index([enumerationAreaId])
+  @@index([roleId])
+  @@index([assignedById])
+}
+
+// One row per state database. The DB password is stored ENCRYPTED (AES-256-GCM);
+// the key (TENANT_SECRET_KEY) lives only in the server environment.
+model TenantRegistry {
+  id            String        @id @default(uuid()) @db.Char(36)
+  stateId       String        @unique @db.Char(36)
+  dbHost        String        @db.VarChar(255)
+  dbPort        Int           @default(3306)
+  dbName        String        @db.VarChar(64)
+  dbUser        String        @db.VarChar(64)
+  dbPasswordEnc String        @db.Text
+  sslMode       TenantSslMode @default(STRICT)
+  poolLimit     Int           @default(5)
+  schemaVersion String?       @db.VarChar(40)
+  status        TenantStatus  @default(PLANNED)
+  lastHealthAt  DateTime?     @db.DateTime(3)
+  lastHealthOk  Boolean?
+  createdAt     DateTime      @default(now()) @db.DateTime(3)
+  updatedAt     DateTime      @default(now()) @updatedAt @db.DateTime(3)
+  state         State         @relation(fields: [stateId], references: [id])
+
+  @@index([status])
+}
+
+model SystemSetting {
+  key         String   @id @db.VarChar(80)
+  value       Json
+  updatedById String?  @db.Char(36)
+  updatedAt   DateTime @default(now()) @updatedAt @db.DateTime(3)
+}
+
+model MasterAuditLog {
+  id          String   @id @default(uuid()) @db.Char(36)
+  actorUserId String?  @db.Char(36)
+  action      String   @db.VarChar(80)
+  entityType  String   @db.VarChar(60)
+  entityId    String?  @db.Char(36)
+  stateId     String?  @db.Char(36)
+  ipAddress   String?  @db.VarChar(64)
+  metadata    Json?
+  createdAt   DateTime @default(now()) @db.DateTime(3)
+
+  @@index([actorUserId])
+  @@index([entityType, entityId])
+  @@index([stateId])
+  @@index([createdAt])
+}
+
+// Pre-aggregated counts only. No names, no person-level fields.
+model AggregateStatistic {
+  id              String     @id @default(uuid()) @db.Char(36)
+  stateId         String     @db.Char(36)
+  metric          String     @db.VarChar(80)
+  referencePeriod String     @db.VarChar(20)
+  dataStatus      DataStatus
+  value           BigInt
+  schemaVersion   String     @db.VarChar(40)
+  refreshedAt     DateTime   @db.DateTime(3)
+  state           State      @relation(fields: [stateId], references: [id])
+
+  @@unique([stateId, metric, referencePeriod, dataStatus])
+  @@index([metric, referencePeriod])
+}
+
+model Counter {
+  name  String @id @db.VarChar(60)
+  value BigInt @default(0)
+}
