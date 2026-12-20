@@ -1,0 +1,176 @@
+// NPCMS STATE database contract. IDENTICAL in every census_<state> database.
+// Geography ids (lgaId, wardId, enumerationAreaId) and user ids point to the master
+// database; they are plain columns, because MySQL cannot enforce cross-database keys.
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../generated/state"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("STATE_DATABASE_URL")
+}
+
+enum WorkflowStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  CORRECTION_REQUIRED
+  VERIFIED
+  REJECTED
+}
+
+enum Sex {
+  MALE
+  FEMALE
+}
+
+enum AssignmentRecordStatus {
+  ACTIVE
+  ENDED
+}
+
+enum ReviewDecision {
+  ACCEPT
+  RETURN
+  REJECT
+}
+
+enum ReviewTarget {
+  HOUSEHOLD
+  PERSON
+}
+
+model Household {
+  id                String                @id @default(uuid()) @db.Char(36)
+  householdCode     String                @unique @db.VarChar(30)
+  stateCode         String                @db.VarChar(2)
+  lgaId             String                @db.Char(36)
+  wardId            String                @db.Char(36)
+  enumerationAreaId String                @db.Char(36)
+  community         String?               @db.VarChar(120)
+  street            String?               @db.VarChar(160)
+  buildingNumber    String?               @db.VarChar(30)
+  householdType     String?               @db.VarChar(40)
+  headName          String                @db.VarChar(160)
+  expectedMembers   Int?
+  registrationDate  DateTime              @db.Date
+  status            WorkflowStatus        @default(DRAFT)
+  version           Int                   @default(1)
+  createdById       String                @db.Char(36)
+  createdAt         DateTime              @default(now()) @db.DateTime(3)
+  updatedAt         DateTime              @default(now()) @updatedAt @db.DateTime(3)
+  housing           HousingCharacteristic?
+  persons           Person[]
+  submissions       RegistrationSubmission[]
+
+  @@index([status])
+  @@index([lgaId])
+  @@index([wardId])
+  @@index([enumerationAreaId])
+  @@index([createdById])
+}
+
+model HousingCharacteristic {
+  id             String    @id @default(uuid()) @db.Char(36)
+  householdId    String    @unique @db.Char(36)
+  dwellingType   String?   @db.VarChar(40)
+  occupancy      String?   @db.VarChar(40)
+  rooms          Int?
+  drinkingWater  String?   @db.VarChar(60)
+  toiletFacility String?   @db.VarChar(60)
+  electricity    Boolean?
+  cookingFuel    String?   @db.VarChar(60)
+  tenure         String?   @db.VarChar(40)
+  updatedAt      DateTime  @default(now()) @updatedAt @db.DateTime(3)
+  household      Household @relation(fields: [householdId], references: [id])
+}
+
+model Person {
+  id                 String         @id @default(uuid()) @db.Char(36)
+  householdId        String         @db.Char(36)
+  fullName           String         @db.VarChar(160)
+  sex                Sex
+  dateOfBirth        DateTime?      @db.Date
+  estimatedAgeYears  Int?
+  relationshipToHead String         @db.VarChar(40)
+  maritalStatus      String?        @db.VarChar(40)
+  residenceStatus    String?        @db.VarChar(40)
+  migrationCategory  String?        @db.VarChar(60)
+  literacy           String?        @db.VarChar(40)
+  schoolAttendance   String?        @db.VarChar(40)
+  educationLevel     String?        @db.VarChar(60)
+  employmentStatus   String?        @db.VarChar(60)
+  occupation         String?        @db.VarChar(120)
+  industry           String?        @db.VarChar(120)
+  status             WorkflowStatus @default(DRAFT)
+  version            Int            @default(1)
+  createdById        String         @db.Char(36)
+  createdAt          DateTime       @default(now()) @db.DateTime(3)
+  updatedAt          DateTime       @default(now()) @updatedAt @db.DateTime(3)
+  household          Household      @relation(fields: [householdId], references: [id])
+
+  @@index([householdId])
+  @@index([status])
+  @@index([createdById])
+}
+
+model EnumeratorAssignmentRecord {
+  id                String                 @id @default(uuid()) @db.Char(36)
+  enumeratorUserId  String                 @db.Char(36)
+  enumerationAreaId String                 @db.Char(36)
+  status            AssignmentRecordStatus @default(ACTIVE)
+  startsAt          DateTime               @default(now()) @db.DateTime(3)
+  endsAt            DateTime?              @db.DateTime(3)
+  assignedById      String                 @db.Char(36)
+
+  @@index([enumeratorUserId, status])
+  @@index([enumerationAreaId])
+}
+
+model RegistrationSubmission {
+  id            String         @id @default(uuid()) @db.Char(36)
+  householdId   String         @db.Char(36)
+  submittedById String         @db.Char(36)
+  recordVersion Int
+  status        WorkflowStatus @default(SUBMITTED)
+  submittedAt   DateTime       @default(now()) @db.DateTime(3)
+  household     Household      @relation(fields: [householdId], references: [id])
+
+  @@index([householdId])
+  @@index([status])
+  @@index([submittedById])
+}
+
+model VerificationRecord {
+  id            String         @id @default(uuid()) @db.Char(36)
+  targetType    ReviewTarget
+  targetId      String         @db.Char(36)
+  reviewerId    String         @db.Char(36)
+  decision      ReviewDecision
+  reason        String?        @db.VarChar(500)
+  recordVersion Int
+  createdAt     DateTime       @default(now()) @db.DateTime(3)
+
+  @@index([targetType, targetId])
+  @@index([reviewerId])
+}
+
+model StateAuditLog {
+  id          String   @id @default(uuid()) @db.Char(36)
+  actorUserId String   @db.Char(36)
+  action      String   @db.VarChar(80)
+  entityType  String   @db.VarChar(60)
+  entityId    String?  @db.Char(36)
+  metadata    Json?
+  createdAt   DateTime @default(now()) @db.DateTime(3)
+
+  @@index([actorUserId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model Counter {
+  name  String @id @db.VarChar(60)
+  value BigInt @default(0)
+}
