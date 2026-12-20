@@ -1,0 +1,51 @@
+{
+  "name": "npcms-backend",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "hash-password": "tsx scripts/hash-password.ts",
+    "test": "vitest run",
+    "migrate:master": "tsx scripts/migrate.ts master",
+    "migrate:states": "tsx scripts/migrate.ts states",
+    "tenant:add": "tsx scripts/tenant-add.ts",
+    "seed:fictional": "tsx scripts/seed-fictional.ts",
+    "prisma:studio:master": "prisma studio --schema prisma/master/schema.prisma"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.6",
+    "cors": "^2.8.5",
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.4.0",
+    "helmet": "^7.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "morgan": "^1.10.0",
+    "zod": "^3.23.8",
+    "mysql2": "^3.11.0",
+    "exceljs": "^4.4.0",
+    "pdfkit": "^0.15.0"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/cookie-parser": "^1.4.7",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/jsonwebtoken": "^9.0.6",
+    "@types/morgan": "^1.9.9",
+    "@types/node": "^20.14.0",
+    "@types/supertest": "^6.0.2",
+    "supertest": "^7.0.0",
+    "tsx": "^4.16.0",
+    "typescript": "^5.5.0",
+    "vitest": "^2.0.0",
+    "prisma": "5.22.0",
+    "@types/pdfkit": "^0.13.4"
+  }
+}

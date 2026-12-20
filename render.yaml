@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: npcms-backend
+    runtime: node
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MASTER_DATABASE_URL
+        sync: false
+      - key: TENANT_SECRET_KEY
+        sync: false
